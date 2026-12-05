@@ -32,9 +32,14 @@ Requires Rust 1.99 and Laravel Rust 0.2.
 cargo add google-places-for-rust-laravel
 ```
 
-Register the provider after the two it builds on, and set `GOOGLE_PLACES_API_KEY`:
+Register the provider after the two it builds on (both re-exported by this crate), and set
+`GOOGLE_PLACES_API_KEY`:
 
 ```rust
+use google_places_for_rust_laravel::{
+    GeolocationServiceProvider, GooglePlacesServiceProvider, HttpClientRateLimitsServiceProvider,
+};
+
 providers.add(HttpClientRateLimitsServiceProvider);
 providers.add(GeolocationServiceProvider);
 providers.add(GooglePlacesServiceProvider);

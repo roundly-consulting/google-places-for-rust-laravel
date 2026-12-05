@@ -2,11 +2,11 @@ use std::time::Instant;
 
 use serde_json::{Value, json};
 
-use crate::PlacesError;
 use crate::actions::support;
 use crate::config::{FieldMask, Surface};
 use crate::data::{DetailsQuery, Place};
 use crate::transport::{self, Client, ResponseCache, cached, pairs_value};
+use crate::{PlacesError, php};
 
 /// Looks up a place's details (`GET /v1/places/{id}`). A `404` is an answer, `None`, and is
 /// cached like any other; every other failure is an error and is never cached.
@@ -37,7 +37,8 @@ impl FetchDetails {
             cache,
             async {
                 let key = client.key()?;
-                let url = client.url(Surface::Places, &format!("places/{}", query.place), &request);
+                let place = php::rawurlencode(transport::segment(&query.place)?);
+                let url = client.url(Surface::Places, &format!("places/{place}"), &request);
                 let started = Instant::now();
                 let reply = client
                     .send("details", transport::MAX_JSON_BYTES, || {

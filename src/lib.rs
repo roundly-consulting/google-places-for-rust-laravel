@@ -11,13 +11,18 @@
 //! - [`GooglePlacesManager`]: the contract's implementation, for dependency injection;
 //! - [`actions`]: the use cases themselves.
 //!
-//! Register [`GooglePlacesServiceProvider`] after the providers it builds on:
+//! Register [`GooglePlacesServiceProvider`] after the providers it builds on (both re-exported
+//! here, so this crate is the only dependency a host adds):
 //!
 //! ```ignore
+//! use google_places_for_rust_laravel::{
+//!     GeolocationServiceProvider, GooglePlacesServiceProvider, HttpClientRateLimitsServiceProvider,
+//! };
+//!
 //! Application::configure().with_providers(|providers| {
-//!     providers.add(http_client_rate_limits_for_rust_laravel::HttpClientRateLimitsServiceProvider);
-//!     providers.add(geolocation_for_rust_laravel::GeolocationServiceProvider);
-//!     providers.add(google_places_for_rust_laravel::GooglePlacesServiceProvider);
+//!     providers.add(HttpClientRateLimitsServiceProvider);
+//!     providers.add(GeolocationServiceProvider);
+//!     providers.add(GooglePlacesServiceProvider);
 //! });
 //! ```
 //!
@@ -54,7 +59,13 @@ pub use error::{ApiFailure, PlacesError};
 pub use events::{PlacesRequestFailed, PlacesResponseReceived};
 pub use fake::GooglePlacesFake;
 pub use geolocation_driver::{DRIVER, GooglePlacesDriver};
+/// The geolocation crate this one builds on (its provider must be registered).
+pub use geolocation_for_rust_laravel as geolocation;
+pub use geolocation_for_rust_laravel::GeolocationServiceProvider;
 pub use handles::{PendingMatrix, PendingPhoto, PlacesSession, SearchPaginator};
+/// The rate limits crate this one builds on (its provider is needed while the limits are on).
+pub use http_client_rate_limits_for_rust_laravel as rate_limits;
+pub use http_client_rate_limits_for_rust_laravel::HttpClientRateLimitsServiceProvider;
 pub use manager::GooglePlacesManager;
 pub use provider::GooglePlacesServiceProvider;
 pub use redactor::{mask, redact};

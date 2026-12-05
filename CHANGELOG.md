@@ -19,3 +19,17 @@ All notable changes to `google-places-for-rust-laravel` are documented in this f
   logging, the `google-places:check` command, `ValidCoordinates` / `ValidPlaceId` rules (en + sk),
   the `google_places` geolocation provider and `GooglePlacesFake`.
 - The API key is masked in every error, event, log line, `Debug` output and printed photo URL.
+
+### Changed
+
+- Redirects are never followed automatically, so the API key header can't reach another host;
+  `photo_contents` follows Google's image redirect itself, without the key (up to 5 hops). The PHP
+  twin does the same.
+- `details` percent-encodes the place id, and a `.` or `..` place id or photo-name segment is refused
+  with `InvalidArgument` before anything is sent (both twins).
+- `ValidPlaceId` refuses a trailing newline (both twins).
+- `PlacesResponseReceived` / `PlacesRequestFailed` are dispatched at once, also inside a host
+  transaction that later rolls back, as the PHP twin's events.
+- `ApiFailure.body` keeps at most 8 KiB of the response, as documented.
+- `GeolocationServiceProvider`, `HttpClientRateLimitsServiceProvider` and both crates
+  (`geolocation`, `rate_limits`) are re-exported, so one `cargo add` is enough.

@@ -56,12 +56,11 @@ impl ValidationRule for ValidCoordinates {
 pub struct ValidPlaceId;
 
 impl ValidPlaceId {
-    /// Whether `value` is a place ID (PHP's `$` lets one trailing newline through, as here).
+    /// Whether `value` is a place ID.
     pub fn passes(value: Option<&InputValue>) -> bool {
-        let Some(InputValue::String(text)) = value else {
+        let Some(InputValue::String(id)) = value else {
             return false;
         };
-        let id = text.strip_suffix('\n').unwrap_or(text);
         (6..=512).contains(&id.len())
             && id
                 .bytes()

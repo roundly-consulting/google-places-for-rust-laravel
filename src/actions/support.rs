@@ -81,7 +81,10 @@ pub(crate) async fn geocode(
     Err(client.failed(endpoint, &reply).await)
 }
 
-/// `GET /v1/{name}/media`, with only the key as a header.
+/// The most redirects a photo download follows (Guzzle's default, as the PHP twin).
+const MAX_REDIRECTS: usize = 5;
+
+/// `GET /v1/{name}/media`, with only the key as a header; a redirect is followed without it.
 pub(crate) async fn media(
     client: &Client,
     endpoint: &str,
@@ -97,13 +100,31 @@ pub(crate) async fn media(
     parameters.extend(extra.iter().cloned());
     let url = client.url(
         Surface::Places,
-        &format!("{}/media", query.name.trim_start_matches('/')),
+        &format!("{}/media", transport::resource_path(&query.name)?),
         &parameters,
     );
     let started = Instant::now();
-    let reply = client
+    let mut reply = client
         .send(endpoint, cap, || transport::get(&url).header("X-Goog-Api-Key", key))
         .await?;
+    // Google answers the media endpoint with a redirect to the image host. Redirects are never
+    // followed automatically (the key header would travel with them), so the image is fetched
+    // here, without the key.
+    for _ in 0..MAX_REDIRECTS {
+        if !(300..400).contains(&reply.status) {
+            break;
+        }
+        let Some(location) = reply
+            .headers
+            .get(http::header::LOCATION)
+            .and_then(|location| location.to_str().ok())
+            .filter(|location| location.starts_with("https://") || location.starts_with("http://"))
+            .map(str::to_owned)
+        else {
+            break;
+        };
+        reply = client.send(endpoint, cap, || transport::get(&location)).await?;
+    }
     if !reply.successful() {
         return Err(client.failed(endpoint, &reply).await);
     }

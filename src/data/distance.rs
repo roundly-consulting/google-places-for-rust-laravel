@@ -339,7 +339,9 @@ impl KeyedUrl {
         Self { url, key }
     }
 
-    /// The URL itself, key included: hand it only to a browser or an `<img>` you trust.
+    /// The URL itself, key included: for server-side fetching only. Never hand it to a browser
+    /// (an `<img>` would publish the key); use [`photo_uri`](crate::GooglePlacesApi::photo_uri)
+    /// for a key-free URL instead.
     pub fn expose(&self) -> &str {
         &self.url
     }

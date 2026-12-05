@@ -1,6 +1,6 @@
 use crate::config::Surface;
 use crate::data::{KeyedUrl, PhotoQuery};
-use crate::transport::Client;
+use crate::transport::{self, Client};
 use crate::{PlacesError, php};
 
 /// Builds a photo's media URL with the API key in it, for server-side fetching only: prefer
@@ -26,7 +26,7 @@ impl BuildPhotoUrl {
         let url = format!(
             "{}/{}/media?{}",
             client.config.host(Surface::Places),
-            query.name.trim_start_matches('/'),
+            transport::resource_path(&query.name)?,
             php::http_build_query(&[
                 ("maxWidthPx", &query.max_width.to_string()),
                 ("maxHeightPx", &query.max_height.to_string()),

@@ -21,3 +21,12 @@ fn every_language_has_the_same_lines() {
 fn the_manager_reaches_every_action() {
     testing_for_rust_laravel::api::assert_manager_reaches_every_action(DIR, 13);
 }
+
+#[test]
+fn the_providers_it_builds_on_come_with_it() {
+    // One `cargo add` is enough: both providers and their crates are re-exported.
+    let _ = google_places_for_rust_laravel::GeolocationServiceProvider;
+    let _ = google_places_for_rust_laravel::HttpClientRateLimitsServiceProvider;
+    let _ = google_places_for_rust_laravel::geolocation::GeolocationServiceProvider;
+    let _ = google_places_for_rust_laravel::rate_limits::HttpClientRateLimitsServiceProvider;
+}

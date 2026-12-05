@@ -102,12 +102,18 @@ impl Client {
         self.key.as_deref().ok_or(PlacesError::MissingApiKey)
     }
 
-    /// A request with the timeouts.
+    /// A request with the timeouts. Redirects are never followed: the key header would travel
+    /// with them to whatever host the `Location` names (the photo download follows Google's
+    /// redirect itself, without the key).
     pub fn base(&self, request: PendingRequest) -> PendingRequest {
         let connect = self.config.connect_timeout();
         request
             .timeout(self.config.timeout())
-            .configure_transport(move |transport| transport.connect_timeout(connect))
+            .configure_transport(move |transport| {
+                transport
+                    .connect_timeout(connect)
+                    .redirect(client::reqwest::redirect::Policy::none())
+            })
     }
 
     /// `{host}/{path}` (the path encoded as Guzzle does), with `query` (`rawurlencode`d).
@@ -320,6 +326,28 @@ fn failure(error: ClientError) -> Failure {
 
 fn strip_query(url: &str) -> &str {
     url.split_once('?').map_or(url, |(base, _)| base)
+}
+
+/// A resource name (`places/{id}/photos/{ref}`) as a URL path, without its leading and trailing
+/// `/`. A `.` or `..` segment (raw or percent-encoded) is refused: the URL parser would collapse
+/// it and send the keyed request to another path on the Google host.
+pub(crate) fn resource_path(name: &str) -> Result<&str, PlacesError> {
+    let path = name.trim_matches('/');
+    for part in path.split('/') {
+        segment(part)?;
+    }
+    Ok(path)
+}
+
+/// One path segment, refused when it is `.` or `..` (raw or percent-encoded).
+pub(crate) fn segment(part: &str) -> Result<&str, PlacesError> {
+    let decoded = part.replace("%2e", ".").replace("%2E", ".");
+    if decoded == "." || decoded == ".." {
+        return Err(PlacesError::InvalidArgument(format!(
+            "The Google resource name [{part}] may not be a '.' or '..' path segment."
+        )));
+    }
+    Ok(part)
 }
 
 /// A URL path as Guzzle's `Uri` filters it: every byte but letters, digits, `_-.~!$&'()*+,;=:@/`

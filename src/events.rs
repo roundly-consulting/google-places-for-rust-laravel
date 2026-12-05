@@ -4,8 +4,10 @@
 use laravel::event::Event;
 use serde::{Deserialize, Serialize};
 
-/// Google answered a call.
+/// Google answered a call. Dispatched at once, also inside a host transaction (a billed call
+/// happened even when the transaction rolls back), as the PHP twin's plain event.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Event)]
+#[event(at_dispatch)]
 pub struct PlacesResponseReceived {
     /// `details`, `autocomplete`, `geocode`, `geocodeAddress`, `textSearch`, `nearbySearch`,
     /// `distance`, `computeMatrix`, `photoUri` or `photoContents`.
@@ -19,8 +21,9 @@ pub struct PlacesResponseReceived {
 }
 
 /// A call to Google failed: Google refused it (`http_status` is its status) or could not be
-/// reached (`http_status` is `0`).
+/// reached (`http_status` is `0`). Dispatched at once, like [`PlacesResponseReceived`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Event)]
+#[event(at_dispatch)]
 pub struct PlacesRequestFailed {
     /// The endpoint, as on [`PlacesResponseReceived`].
     pub endpoint: String,

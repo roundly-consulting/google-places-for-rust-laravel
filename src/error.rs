@@ -41,7 +41,7 @@ const DENIED_STATUSES: [&str; 4] = [
 pub struct ApiFailure {
     /// The HTTP status (a Geocoding refusal arrives with `200`).
     pub status: u16,
-    /// The response body, redacted (a status error keeps at most its first 8 KiB).
+    /// The response body, redacted, cut to its first 8 KiB (on a character boundary).
     pub body: String,
     /// Google's status (`error.status`, the Routes API's `[0].error.status`, or the Geocoding
     /// API's top-level `status`).
@@ -62,12 +62,24 @@ impl ApiFailure {
             .or_else(|| json.and_then(|json| top_level(json, "error_message")));
         Self {
             status,
-            body: redact(body, key),
+            body: truncate(redact(body, key), MAX_BODY_BYTES),
             google_status: status_from(json),
             google_reason: error.and_then(reason_from),
             google_error_message: message.and_then(Value::as_str).map(|message| redact(message, key)),
         }
     }
+}
+
+/// The most of a refusal's body an error keeps.
+const MAX_BODY_BYTES: usize = 8 * 1024;
+
+/// `text` cut to at most `max` bytes, on a character boundary.
+fn truncate(mut text: String, max: usize) -> String {
+    if text.len() > max {
+        let end = (0..=max).rev().find(|&end| text.is_char_boundary(end)).unwrap_or(0);
+        text.truncate(end);
+    }
+    text
 }
 
 /// Google's status in a decoded body: `error.status` (or `[0].error.status`), else the

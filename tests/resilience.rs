@@ -397,3 +397,171 @@ async fn requests_go_to_the_right_surface(app: Application) -> laravel::Result<(
     http.assert_sent(|request: &Request| request.data()["pageSize"] == 1);
     Ok(())
 }
+
+/// A server that answers every request with `head` + `body` and hands each request's raw text
+/// to `seen`.
+async fn recording_server(head: String, body: &'static [u8], seen: Arc<Mutex<Vec<String>>>) -> std::net::SocketAddr {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let head = head.clone();
+            let seen = seen.clone();
+            tokio::spawn(async move {
+                let mut request = [0_u8; 8192];
+                let read = socket.read(&mut request).await.unwrap_or(0);
+                seen.lock()
+                    .unwrap()
+                    .push(String::from_utf8_lossy(&request[..read]).to_lowercase());
+                let _ = socket.write_all(head.as_bytes()).await;
+                let _ = socket.write_all(body).await;
+            });
+        }
+    });
+    address
+}
+
+#[laravel::test]
+async fn the_photo_redirect_is_followed_without_the_key() -> laravel::Result<()> {
+    let image_seen = Arc::new(Mutex::new(Vec::new()));
+    let image = recording_server(
+        "HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: 15\r\nConnection: close\r\n\r\n".to_owned(),
+        b"RAW-IMAGE-BYTES",
+        image_seen.clone(),
+    )
+    .await;
+    let places_seen = Arc::new(Mutex::new(Vec::new()));
+    let places = recording_server(
+        format!(
+            "HTTP/1.1 302 Found\r\nLocation: http://{image}/p/abc\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        ),
+        b"",
+        places_seen.clone(),
+    )
+    .await;
+    let app = common::create_with(&[("GOOGLE_PLACES_HOST", &format!("http://{places}/v1"))]);
+    app.scope(async || {
+        let bytes = google_places()
+            .await?
+            .photo_contents(PhotoQuery::new("places/p1/photos/abc"))
+            .await?;
+        assert_eq!(bytes, b"RAW-IMAGE-BYTES");
+        Ok::<(), laravel::Error>(())
+    })
+    .await?;
+    let places_seen = places_seen.lock().unwrap().clone();
+    assert_eq!(places_seen.len(), 1);
+    assert!(places_seen[0].contains("x-goog-api-key"), "{places_seen:?}");
+    let image_seen = image_seen.lock().unwrap().clone();
+    assert_eq!(image_seen.len(), 1, "{image_seen:?}");
+    assert!(image_seen[0].starts_with("get /p/abc "), "{image_seen:?}");
+    assert!(!image_seen[0].contains("x-goog-api-key"), "{image_seen:?}");
+    assert!(!image_seen[0].contains(&common::key().to_lowercase()), "{image_seen:?}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_json_endpoint_never_follows_a_redirect() -> laravel::Result<()> {
+    let elsewhere_seen = Arc::new(Mutex::new(Vec::new()));
+    let elsewhere = recording_server(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n"
+            .to_owned(),
+        b"{}",
+        elsewhere_seen.clone(),
+    )
+    .await;
+    let places = recording_server(
+        format!(
+            "HTTP/1.1 302 Found\r\nLocation: http://{elsewhere}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        ),
+        b"",
+        Arc::new(Mutex::new(Vec::new())),
+    )
+    .await;
+    let app = common::create_with(&[("GOOGLE_PLACES_HOST", &format!("http://{places}/v1"))]);
+    app.scope(async || {
+        let error = google_places()
+            .await?
+            .details(DetailsQuery::new("ChIJabc123"))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&error, PlacesError::Api(failure) if failure.status == 302),
+            "{error}"
+        );
+        Ok::<(), laravel::Error>(())
+    })
+    .await?;
+    assert!(elsewhere_seen.lock().unwrap().is_empty());
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn a_dot_segment_is_refused_before_anything_is_sent(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let http = client::fake();
+    let api = google_places().await?;
+    for place in ["..", ".", "%2e%2E"] {
+        let error = api.details(DetailsQuery::new(place)).await.unwrap_err();
+        assert!(matches!(error, PlacesError::InvalidArgument(_)), "{error}");
+    }
+    let error = api
+        .photo_contents(PhotoQuery::new("places/p1/photos/../../../x"))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, PlacesError::InvalidArgument(_)), "{error}");
+    http.assert_sent_count(0);
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn the_place_id_stays_one_path_segment(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let http = client::fake().with("*", json!({"id": "x"}));
+    let _ = google_places().await?.details(DetailsQuery::new("a?b=c/d")).await;
+    http.assert_sent(|request: &Request| {
+        request
+            .url()
+            .starts_with("https://places.googleapis.com/v1/places/a%3Fb%3Dc%2Fd")
+    });
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn an_error_body_keeps_at_most_8_kib(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let body = format!("{{\"pad\":\"{}\"}}", "é".repeat(10 * 1024));
+    let _http = client::fake().with("*", client::response().status(500).body(body));
+    let error = google_places()
+        .await?
+        .details(DetailsQuery::new("ChIJabc123"))
+        .await
+        .unwrap_err();
+    let PlacesError::Api(failure) = &error else {
+        panic!("{error}");
+    };
+    assert!(failure.body.len() <= 8 * 1024, "{}", failure.body.len());
+    assert!(failure.body.len() > 8 * 1024 - 4, "{}", failure.body.len());
+    assert!(error.to_string().len() < 8 * 1024 + 100);
+    Ok(())
+}
+
+fn with_database() -> Application {
+    common::create_with(&[("DB_CONNECTION", "sqlite"), ("DATABASE_URL", "sqlite::memory:")])
+}
+
+#[laravel::test(app = with_database)]
+async fn the_events_fire_at_once_even_in_a_rolled_back_transaction(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let _http = client::fake().with("*", json!({"id": "x"}));
+    let events = laravel::event::fake();
+    let rolled_back: laravel::Result<()> = laravel::db::transaction(async |_tx| {
+        google_places().await?.details(DetailsQuery::new("ChIJabc123")).await?;
+        Err(laravel::Error::msg("host rollback"))
+    })
+    .await;
+    assert_eq!(rolled_back.unwrap_err().to_string(), "host rollback");
+    events.assert_dispatched::<google_places_for_rust_laravel::PlacesResponseReceived>();
+    Ok(())
+}
