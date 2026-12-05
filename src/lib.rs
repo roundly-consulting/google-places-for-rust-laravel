@@ -55,6 +55,8 @@ mod transport;
 pub use config::{GooglePlacesConfig, RateLimitSettings, Surface};
 pub use contract::GooglePlacesApi;
 pub use enums::{TravelMode, UnknownTravelMode};
+/// Re-exported for the enums' `label()` and `options()`, so hosts need no enums line.
+pub use enums_for_rust_laravel::Helpers;
 pub use error::{ApiFailure, PlacesError};
 pub use events::{PlacesRequestFailed, PlacesResponseReceived};
 pub use fake::GooglePlacesFake;
@@ -78,12 +80,11 @@ pub const NAMESPACE: &str = "google-places";
 ///
 /// # Errors
 ///
-/// Fails outside an application (it never panics there), or when the provider isn't registered.
+/// The toolkit's [`NoApplication`](package_toolkit_for_rust_laravel::app::NoApplication)
+/// outside a running application (never a panic), or the container's error when the provider
+/// isn't registered.
 pub async fn google_places() -> laravel::Result<Inject<dyn GooglePlacesApi>> {
-    if laravel::context::Context::current().is_none() {
-        return Err(laravel::Error::msg(PlacesError::NoApplication.to_string()));
-    }
-    laravel::resolve::<dyn GooglePlacesApi>().await
+    package_toolkit_for_rust_laravel::app::resolve::<dyn GooglePlacesApi>().await
 }
 
 /// The cache key the PHP twin stores an answer under: `google-places:{endpoint}:{sha1}` of the
