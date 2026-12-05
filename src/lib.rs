@@ -1,39 +1,90 @@
-//! Package Template for Laravel Rust.
+//! Google Places for Laravel Rust: place details, autocomplete sessions, text and nearby search
+//! with pagination, forward and reverse geocoding, travel distances and distance matrices, and
+//! place photos, over the Places API (New), the Routes API and the Geocoding API, with
+//! per-surface rate limits, an opt-in response cache, events, a health check, validation rules
+//! and a `google_places` geolocation provider.
 //!
 //! The public API comes in three layers that run the same code:
 //!
-//! - [`package_template()`]: the facade stand-in, resolving the [`PackageTemplateApi`] contract
-//!   from the container (a test can swap in [`PackageTemplateFake`]);
-//! - [`PackageTemplateManager`]: the contract's implementation, for dependency injection;
+//! - [`google_places()`]: the facade stand-in, resolving the [`GooglePlacesApi`] contract
+//!   from the container (a test swaps in [`GooglePlacesFake`]);
+//! - [`GooglePlacesManager`]: the contract's implementation, for dependency injection;
 //! - [`actions`]: the use cases themselves.
 //!
-//! Register [`PackageTemplateServiceProvider`] in your application:
+//! Register [`GooglePlacesServiceProvider`] after the providers it builds on:
 //!
 //! ```ignore
 //! Application::configure().with_providers(|providers| {
-//!     providers.add(package_template_for_rust_laravel::PackageTemplateServiceProvider);
+//!     providers.add(http_client_rate_limits_for_rust_laravel::HttpClientRateLimitsServiceProvider);
+//!     providers.add(geolocation_for_rust_laravel::GeolocationServiceProvider);
+//!     providers.add(google_places_for_rust_laravel::GooglePlacesServiceProvider);
 //! });
 //! ```
+//!
+//! Every request, cache key and mapped result is the PHP twin's, byte for byte. The API key
+//! never reaches an error, an event, a log line or a `Debug` output.
 
 use laravel::container::Inject;
 
 pub mod actions;
+mod commands;
 mod config;
 mod contract;
+pub mod data;
+mod enums;
+mod error;
+mod events;
 mod fake;
+mod geolocation_driver;
+#[cfg(test)]
+mod golden;
+mod handles;
+mod listeners;
 mod manager;
+mod php;
 mod provider;
+mod redactor;
+mod rules;
+mod transport;
 
-pub use config::PackageTemplateConfig;
-pub use contract::PackageTemplateApi;
-pub use fake::PackageTemplateFake;
-pub use manager::PackageTemplateManager;
-pub use provider::PackageTemplateServiceProvider;
+pub use config::{GooglePlacesConfig, RateLimitSettings, Surface};
+pub use contract::GooglePlacesApi;
+pub use enums::{TravelMode, UnknownTravelMode};
+pub use error::{ApiFailure, PlacesError};
+pub use events::{PlacesRequestFailed, PlacesResponseReceived};
+pub use fake::GooglePlacesFake;
+pub use geolocation_driver::{DRIVER, GooglePlacesDriver};
+pub use handles::{PendingMatrix, PendingPhoto, PlacesSession, SearchPaginator};
+pub use manager::GooglePlacesManager;
+pub use provider::GooglePlacesServiceProvider;
+pub use redactor::{mask, redact};
+pub use rules::{ValidCoordinates, ValidPlaceId};
 
-/// The translation namespace: `package-template::messages.greeting`.
-pub const NAMESPACE: &str = "package-template";
+/// The translation namespace: `google-places::validation.place_id`.
+pub const NAMESPACE: &str = "google-places";
 
 /// The package's API, as registered in the container: the manager, or a fake in tests.
-pub async fn package_template() -> laravel::Result<Inject<dyn PackageTemplateApi>> {
-    laravel::resolve::<dyn PackageTemplateApi>().await
+///
+/// # Errors
+///
+/// Fails outside an application (it never panics there), or when the provider isn't registered.
+pub async fn google_places() -> laravel::Result<Inject<dyn GooglePlacesApi>> {
+    if laravel::context::Context::current().is_none() {
+        return Err(laravel::Error::msg(PlacesError::NoApplication.to_string()));
+    }
+    laravel::resolve::<dyn GooglePlacesApi>().await
+}
+
+/// The cache key the PHP twin stores an answer under: `google-places:{endpoint}:{sha1}` of the
+/// request parameters. Use it to forget one cached answer.
+///
+/// ```
+/// use google_places_for_rust_laravel::cache_key;
+/// use google_places_for_rust_laravel::data::TextSearchQuery;
+///
+/// let key = cache_key("textSearch", &TextSearchQuery::new("museums").to_body());
+/// assert!(key.starts_with("google-places:textSearch:"));
+/// ```
+pub fn cache_key(endpoint: &str, params: &serde_json::Value) -> String {
+    transport::cache_key(endpoint, params)
 }
