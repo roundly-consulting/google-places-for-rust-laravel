@@ -32,6 +32,10 @@ Requires Rust 1.99 and Laravel Rust 0.2.
 cargo add google-places-for-rust-laravel
 ```
 
+The crate's `sqlite`, `postgres` and `mysql` features are for its standalone builds, tests and
+docs.rs only: your app's own `laravel-rust` driver feature (`database-postgres`, `database-mysql`
+or `database-sqlite`) completes the build.
+
 Register the provider after the two it builds on (both re-exported by this crate), and set
 `GOOGLE_PLACES_API_KEY`:
 
