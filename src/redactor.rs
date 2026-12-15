@@ -18,9 +18,10 @@ static CREDENTIAL_PARAMETER: LazyLock<Option<Regex>> = LazyLock::new(|| {
     Regex::new(r#"(?i-u)([?&](?:key|api_key|apikey|access_token|token|signature|client_secret)=)([^&\s#"'<>]+)"#).ok()
 });
 
-/// `text` with `key` (when given and not empty) masked in every form, then the value of every
+/// `text` with `key` masked in every form, then the value of every
 /// `key`, `api_key`, `apikey`, `access_token`, `token`, `signature` and `client_secret` query
-/// parameter masked too (URL-decoded first).
+/// parameter masked too (URL-decoded first). Without a `key`, the configured
+/// `GOOGLE_PLACES_API_KEY` is masked (none outside an application); an empty key masks nothing.
 ///
 /// ```
 /// use google_places_for_rust_laravel::redact;
@@ -32,6 +33,12 @@ static CREDENTIAL_PARAMETER: LazyLock<Option<Regex>> = LazyLock::new(|| {
 /// assert_eq!(redact("denied for secret-key-1234", Some("secret-key-1234")), "denied for ***********1234");
 /// ```
 pub fn redact(text: &str, key: Option<&str>) -> String {
+    let configured = if key.is_none() {
+        crate::error::configured_key()
+    } else {
+        None
+    };
+    let key = key.or(configured.as_deref());
     let mut text = text.to_owned();
     if let Some(key) = key.filter(|key| !key.is_empty()) {
         let masked = mask(key);

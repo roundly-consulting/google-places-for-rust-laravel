@@ -44,3 +44,5 @@ All notable changes to `google-places-for-rust-laravel` are documented in this f
   its first page.
 - The `google_places` geolocation provider fails on a malformed Google answer instead of reading
   it as "no location", as the PHP twin does.
+- `redact(text, None)` masks the configured `GOOGLE_PLACES_API_KEY`, as PHP's `Redactor::redact`
+  does (nothing outside an application).

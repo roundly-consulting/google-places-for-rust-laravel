@@ -7,7 +7,7 @@ use google_places_for_rust_laravel::data::{
     AutocompletePrediction, AutocompleteQuery, DistanceQuery, Location, LocationDefinition, MatrixQuery,
     NearbySearchQuery, PhotoQuery, TextSearchQuery,
 };
-use google_places_for_rust_laravel::{DRIVER, GooglePlacesApi, GooglePlacesFake, PlacesError, google_places};
+use google_places_for_rust_laravel::{DRIVER, GooglePlacesApi, GooglePlacesFake, PlacesError, google_places, redact};
 use laravel::http::client;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -165,4 +165,19 @@ async fn f3_a_malformed_answer_is_an_error_not_a_miss(app: Application) -> larav
         .await;
     assert!(matches!(located, Err(GeolocationError::Framework(_))), "{located:?}");
     Ok(())
+}
+
+// #4: `redact(text, None)` masks the configured key, as PHP's `Redactor::redact` does.
+#[laravel::test(app = common::create)]
+async fn f4_redact_without_a_key_masks_the_configured_one(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    google_places().await?;
+    let text = format!("denied for {}", common::key());
+    assert_eq!(redact(&text, None), "denied for ********iKey");
+    Ok(())
+}
+
+#[test]
+fn f4_redact_without_a_key_or_an_application_masks_only_parameters() {
+    assert_eq!(redact("denied for plain", None), "denied for plain");
 }
