@@ -33,3 +33,12 @@ All notable changes to `google-places-for-rust-laravel` are documented in this f
 - `ApiFailure.body` keeps at most 8 KiB of the response, as documented.
 - `GeolocationServiceProvider`, `HttpClientRateLimitsServiceProvider` and both crates
   (`geolocation`, `rate_limits`) are re-exported, so one `cargo add` is enough.
+
+### Fixed
+
+- The session, matrix and photo handles a `GooglePlacesFake` hands out go through that fake (with
+  or without an application) instead of the container's client; handles take a client with `via`.
+  A fake clone shares its seeds and recorded calls.
+- `GooglePlacesFake` refuses the queries the real actions refuse (too many types or region codes, a
+  radius out of range, a coordinate that isn't finite) before recording; a fake paginator fails on
+  its first page.

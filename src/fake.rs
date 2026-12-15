@@ -1,5 +1,6 @@
 //! The test double (the PHP twin's `GooglePlacesFake`): seeded answers, recorded calls and
-//! assertions, with no request ever sent.
+//! assertions, with no request ever sent. It refuses the queries the real actions refuse (too many
+//! types or region codes, a radius out of range, a coordinate that isn't finite) before recording.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -10,7 +11,7 @@ use crate::data::{
     DistanceResult, GeocodingQuery, KeyedUrl, Location, MatrixQuery, NearbySearchQuery, PhotoQuery, Place,
     ReverseGeocodingQuery, ReverseGeocodingResult, TextSearchQuery,
 };
-use crate::handles::SearchPaginator;
+use crate::handles::{self, PendingMatrix, PendingPhoto, PlacesSession, SearchPaginator};
 use crate::{GooglePlacesApi, PlacesError, TravelMode};
 
 /// A [`GooglePlacesApi`] that answers from seeds and records every call.
@@ -29,9 +30,13 @@ use crate::{GooglePlacesApi, PlacesError, TravelMode};
 /// fake.assert_text_searched_with(|query| query.text_query == "coffee");
 /// # });
 /// ```
-#[derive(Debug, Default)]
+///
+/// The handles it hands out ([`session`](GooglePlacesApi::session),
+/// [`matrix`](GooglePlacesApi::matrix), [`photo`](GooglePlacesApi::photo)) are bound to it, with or
+/// without an application. A clone shares the seeds and the recorded calls.
+#[derive(Debug, Default, Clone)]
 pub struct GooglePlacesFake {
-    state: Mutex<State>,
+    state: Arc<Mutex<State>>,
 }
 
 #[derive(Debug, Default)]
@@ -438,6 +443,18 @@ fn assert_called<T>(name: &str, calls: &[T], matches: impl Fn(&T) -> bool) {
 
 #[async_trait]
 impl GooglePlacesApi for GooglePlacesFake {
+    fn session(&self, token: Option<String>) -> PlacesSession {
+        PlacesSession::new(token).via(Arc::new(self.clone()))
+    }
+
+    fn matrix(&self, origins: Vec<Location>, destinations: Vec<Location>) -> PendingMatrix {
+        PendingMatrix::new(origins, destinations).via(Arc::new(self.clone()))
+    }
+
+    fn photo(&self, query: PhotoQuery) -> PendingPhoto {
+        PendingPhoto::new(query).via(Arc::new(self.clone()))
+    }
+
     async fn details(&self, query: DetailsQuery) -> Result<Option<Place>, PlacesError> {
         let mut state = self.lock();
         state.details_calls.push(query);
@@ -445,6 +462,8 @@ impl GooglePlacesApi for GooglePlacesFake {
     }
 
     async fn autocomplete(&self, query: AutocompleteQuery) -> Result<Vec<AutocompletePrediction>, PlacesError> {
+        query.validate()?;
+        query.ensure_finite()?;
         let mut state = self.lock();
         state.autocomplete_calls.push(query);
         Ok(state.autocomplete.clone())
@@ -463,36 +482,45 @@ impl GooglePlacesApi for GooglePlacesFake {
     }
 
     async fn text_search(&self, query: TextSearchQuery) -> Result<Vec<Place>, PlacesError> {
+        handles::check_text(&query)?;
         let mut state = self.lock();
         state.text_search_calls.push(query);
         Ok(state.text_search.clone())
     }
 
     async fn nearby_search(&self, query: NearbySearchQuery) -> Result<Vec<Place>, PlacesError> {
+        handles::check_nearby(&query)?;
         let mut state = self.lock();
         state.nearby_search_calls.push(query);
         Ok(state.nearby_search.clone())
     }
 
     fn text_search_paginated(&self, query: TextSearchQuery) -> SearchPaginator {
+        // An invalid query isn't recorded; its paginator fails on the first page, as the real one.
         let mut state = self.lock();
-        state.text_search_calls.push(query);
-        SearchPaginator::fixed(state.text_search.clone())
+        if handles::check_text(&query).is_ok() {
+            state.text_search_calls.push(query.clone());
+        }
+        SearchPaginator::fake_text(query, state.text_search.clone())
     }
 
     fn nearby_search_paginated(&self, query: NearbySearchQuery) -> SearchPaginator {
         let mut state = self.lock();
-        state.nearby_search_calls.push(query);
-        SearchPaginator::fixed(state.nearby_search.clone())
+        if handles::check_nearby(&query).is_ok() {
+            state.nearby_search_calls.push(query.clone());
+        }
+        SearchPaginator::fake_nearby(query, state.nearby_search.clone())
     }
 
-    async fn find_place(&self, text: &str, _bias: Option<Location>) -> Result<Option<Place>, PlacesError> {
+    async fn find_place(&self, text: &str, bias: Option<Location>) -> Result<Option<Place>, PlacesError> {
+        bias.map(Location::ensure_finite).transpose()?;
         let mut state = self.lock();
         state.find_place_calls.push(text.to_owned());
         Ok(state.find_place.clone())
     }
 
     async fn distance(&self, query: DistanceQuery) -> Result<DistanceResult, PlacesError> {
+        query.ensure_finite()?;
         let mut state = self.lock();
         state.distance_calls.push(query);
         Ok(state
@@ -502,6 +530,7 @@ impl GooglePlacesApi for GooglePlacesFake {
     }
 
     async fn compute_matrix(&self, query: MatrixQuery) -> Result<DistanceMatrix, PlacesError> {
+        query.ensure_finite()?;
         let mut state = self.lock();
         let answer = state.matrix.clone().unwrap_or_else(|| {
             DistanceMatrix::empty(query.origins.len(), query.destinations.len(), TravelMode::Driving)
