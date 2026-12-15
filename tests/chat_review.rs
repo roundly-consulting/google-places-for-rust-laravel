@@ -2,11 +2,12 @@
 
 mod common;
 
+use geolocation_for_rust_laravel::{Coordinates, GeolocationApi, GeolocationError, geolocation};
 use google_places_for_rust_laravel::data::{
     AutocompletePrediction, AutocompleteQuery, DistanceQuery, Location, LocationDefinition, MatrixQuery,
     NearbySearchQuery, PhotoQuery, TextSearchQuery,
 };
-use google_places_for_rust_laravel::{GooglePlacesApi, GooglePlacesFake, PlacesError, google_places};
+use google_places_for_rust_laravel::{DRIVER, GooglePlacesApi, GooglePlacesFake, PlacesError, google_places};
 use laravel::http::client;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -141,4 +142,27 @@ async fn f2_valid_queries_still_reach_the_fake() {
     assert_eq!(paginator.next_page().await.unwrap().unwrap()[0].name, "C");
     assert_eq!(paginator.next_page().await.unwrap(), None);
     fake.assert_nearby_searched();
+}
+
+// #3: a malformed Google answer propagates out of the geolocation provider.
+#[laravel::test(app = common::create)]
+async fn f3_a_malformed_answer_is_an_error_not_a_miss(app: Application) -> laravel::Result<()> {
+    let _ = &app;
+    let _http = client::fake().with(
+        "maps.googleapis.com/*",
+        json!({"status": "OK", "results": [{"formatted_address": "x"}]}),
+    );
+    let places = google_places().await?;
+    assert!(matches!(
+        places.geocode((1.0, 2.0).into()).await,
+        Err(PlacesError::MalformedResponse { .. })
+    ));
+    let api = geolocation().await?;
+    let api: &dyn GeolocationApi = &*api;
+    let located = api
+        .provider(DRIVER)
+        .locate_coordinates(Coordinates::new(1.0, 2.0)?)
+        .await;
+    assert!(matches!(located, Err(GeolocationError::Framework(_))), "{located:?}");
+    Ok(())
 }

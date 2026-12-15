@@ -11,7 +11,8 @@ use crate::{PlacesError, php};
 
 /// The `google_places` geolocation provider: a point is reverse-geocoded, an address geocoded;
 /// an IP address is none of its business. Google unreachable makes the provider unavailable
-/// (the pipeline moves on); any other refusal answers `None`.
+/// (the pipeline moves on); a malformed answer or a Laravel failure is an error; any other
+/// refusal answers `None`.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GooglePlacesDriver;
 
@@ -28,9 +29,14 @@ impl GeolocationProvider for GooglePlacesDriver {
         match lookup(query).await {
             Ok(result) => Ok(result.as_ref().map(to_location)),
             Err(error) if error.is_unreachable() => Err(GeolocationError::unavailable(DRIVER, &error.to_string(), &[])),
-            Err(error @ (PlacesError::Framework(_) | PlacesError::NoApplication | PlacesError::RateLimits(_))) => {
-                Err(GeolocationError::Framework(error.to_string()))
-            }
+            // A malformed answer isn't a refusal: PHP's mapping throws outside `PlacesException`,
+            // so it leaves `locate()` instead of reading as "no location".
+            Err(
+                error @ (PlacesError::Framework(_)
+                | PlacesError::NoApplication
+                | PlacesError::RateLimits(_)
+                | PlacesError::MalformedResponse { .. }),
+            ) => Err(GeolocationError::Framework(error.to_string())),
             Err(_) => Ok(None),
         }
     }

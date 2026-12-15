@@ -42,3 +42,5 @@ All notable changes to `google-places-for-rust-laravel` are documented in this f
 - `GooglePlacesFake` refuses the queries the real actions refuse (too many types or region codes, a
   radius out of range, a coordinate that isn't finite) before recording; a fake paginator fails on
   its first page.
+- The `google_places` geolocation provider fails on a malformed Google answer instead of reading
+  it as "no location", as the PHP twin does.
