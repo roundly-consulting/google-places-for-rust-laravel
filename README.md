@@ -78,8 +78,8 @@ let trip = places
     .distance(DistanceQuery::new((48.1486, 17.1077), (48.2082, 16.3738)).driving()) // Bratislava → Vienna
     .await?;
 let trip = trip.first().expect("one destination");
-trip.human_readable_distance;                                                // "79.8 km"
-trip.human_readable_duration;                                                // "1h 5m"
+let km = &trip.human_readable_distance;                                      // "79.8 km"
+let time = &trip.human_readable_duration;                                    // "1h 5m"
 ```
 
 <!-- roundly-docs:start -->

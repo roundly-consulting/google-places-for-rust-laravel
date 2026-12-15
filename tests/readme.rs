@@ -85,10 +85,32 @@ async fn the_readme_example_works(app: Application) -> laravel::Result<()> {
         .distance(DistanceQuery::new((48.1486, 17.1077), (48.2082, 16.3738)).driving()) // Bratislava → Vienna
         .await?;
     let trip = trip.first().expect("one destination");
-    assert_eq!(trip.human_readable_distance, "79.8 km");
-    assert_eq!(trip.human_readable_duration, "1h 5m");
+    let km = &trip.human_readable_distance; // "79.8 km"
+    let time = &trip.human_readable_duration; // "1h 5m"
+    assert_eq!((km.as_str(), time.as_str()), ("79.8 km", "1h 5m"));
 
     assert_eq!(brunch[0].name, "Vegan Brunch");
     http.assert_sent_count(5);
     Ok(())
+}
+
+/// Every line of the README's usage block appears in the test above (whitespace aside), so the
+/// README can't drift into code that doesn't compile. rustfmt's trailing commas don't count.
+#[test]
+fn the_readme_example_is_the_tested_code() {
+    let readme = include_str!("../README.md");
+    let usage = readme.split("## Usage").nth(1).expect("a usage section");
+    let block = usage
+        .split("```rust")
+        .nth(1)
+        .and_then(|rest| rest.split("```").next())
+        .expect("a rust block");
+    let test = include_str!("readme.rs")
+        .split_whitespace()
+        .collect::<String>()
+        .replace(",)", ")");
+    for line in block.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        let squeezed: String = line.split_whitespace().collect();
+        assert!(test.contains(&squeezed), "README line not in tests/readme.rs: {line}");
+    }
 }

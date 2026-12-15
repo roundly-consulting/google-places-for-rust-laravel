@@ -46,3 +46,5 @@ All notable changes to `google-places-for-rust-laravel` are documented in this f
   it as "no location", as the PHP twin does.
 - `redact(text, None)` masks the configured `GOOGLE_PLACES_API_KEY`, as PHP's `Redactor::redact`
   does (nothing outside an application).
+- The README usage example compiles as written (it borrowed nothing and moved two strings out of
+  a reference); a test now pins every README line to `tests/readme.rs`.
