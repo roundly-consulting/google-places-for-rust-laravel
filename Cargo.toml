@@ -42,7 +42,7 @@ mysql = [
 features = ["sqlite"]
 
 [dependencies]
-laravel-rust = { version = "0.2", default-features = false, features = ["database"] }
+laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
 package-toolkit-for-rust-laravel = { version = "0.1", path = "../package-toolkit-for-rust-laravel", features = ["database"] }
 enums-for-rust-laravel = { version = "0.1", path = "../enums-for-rust-laravel" }
 geolocation-for-rust-laravel = { version = "0.1", path = "../geolocation-for-rust-laravel" }
@@ -59,7 +59,7 @@ tokio = { version = "1", features = ["time", "rt"] }
 tracing = "0.1"
 
 [dev-dependencies]
-laravel-rust = { version = "0.2", default-features = false, features = ["database-sqlite"] }
+laravel-rust = { version = "0.3", default-features = false, features = ["database-sqlite"] }
 testing-for-rust-laravel = { version = "0.1", path = "../testing-for-rust-laravel" }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "net", "io-util"] }

@@ -22,6 +22,7 @@ All notable changes to `google-places-for-rust-laravel` are documented in this f
 
 ### Changed
 
+- Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`).
 - Redirects are never followed automatically, so the API key header can't reach another host;
   `photo_contents` follows Google's image redirect itself, without the key (up to 5 hops). The PHP
   twin does the same.
