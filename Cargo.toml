@@ -1,6 +1,6 @@
 [package]
 name = "google-places-for-rust-laravel"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Google Places for Laravel Rust: place search, autocomplete sessions, details, photos, geocoding and route distances through the Places API (New), the Routes API and the Geocoding API, with caching, rate limits, events and a fake."
@@ -42,11 +42,11 @@ mysql = [
 features = ["sqlite"]
 
 [dependencies]
-laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
-package-toolkit-for-rust-laravel = { version = "0.1", features = ["database"] }
-enums-for-rust-laravel = { version = "0.1" }
-geolocation-for-rust-laravel = { version = "0.1" }
-http-client-rate-limits-for-rust-laravel = { version = "0.1" }
+laravel-rust = { version = "0.4", default-features = false, features = ["database"] }
+package-toolkit-for-rust-laravel = { version = "0.2", features = ["database"] }
+enums-for-rust-laravel = { version = "0.2" }
+geolocation-for-rust-laravel = { version = "0.2" }
+http-client-rate-limits-for-rust-laravel = { version = "0.2" }
 futures-util = "0.3"
 hex = "0.4"
 http = "1"
@@ -59,8 +59,8 @@ tokio = { version = "1", features = ["time", "rt"] }
 tracing = "0.1"
 
 [dev-dependencies]
-laravel-rust = { version = "0.3", default-features = false, features = ["database-sqlite"] }
-testing-for-rust-laravel = { version = "0.1" }
+laravel-rust = { version = "0.4", default-features = false, features = ["database-sqlite"] }
+testing-for-rust-laravel = { version = "0.2" }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "net", "io-util"] }
 

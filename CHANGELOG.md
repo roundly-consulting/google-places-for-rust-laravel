@@ -4,6 +4,14 @@ All notable changes to `google-places-for-rust-laravel` are documented in this f
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- Builds on Laravel Rust 0.4 (`laravel-rust = "0.4"`) and the 0.2 roundly crates.
+- `ValidCoordinates` and `ValidPlaceId` read the 0.4 opaque `InputValue` through its accessors; what they
+  accept is unchanged.
+
 ## 0.1.0 - 2026-12-16
 
 ### Added

@@ -58,7 +58,7 @@ pub struct ValidPlaceId;
 impl ValidPlaceId {
     /// Whether `value` is a place ID.
     pub fn passes(value: Option<&InputValue>) -> bool {
-        let Some(InputValue::String(id)) = value else {
+        let Some(id) = value.and_then(InputValue::as_str) else {
             return false;
         };
         (6..=512).contains(&id.len())
@@ -86,10 +86,12 @@ pub fn message(key: &str) -> String {
 }
 
 fn entry<'a>(value: &'a InputValue, key: &str) -> Option<&'a InputValue> {
-    match value {
-        InputValue::Object(object) => object.get(key),
-        InputValue::Array(items) => key.parse::<usize>().ok().and_then(|index| items.get(index)),
-        _ => None,
+    if value.is_object() {
+        value.get(key)
+    } else {
+        value
+            .as_array()
+            .and_then(|items| key.parse::<usize>().ok().and_then(|index| items.get(index)))
     }
     .filter(|found| !found.is_null())
 }
@@ -97,11 +99,11 @@ fn entry<'a>(value: &'a InputValue, key: &str) -> Option<&'a InputValue> {
 /// `[$latitude, $longitude]` when both halves are numeric.
 fn extract(value: Option<&InputValue>) -> (Option<f64>, Option<f64>) {
     let (latitude, longitude) = match value {
-        Some(InputValue::String(text)) if text.contains(',') => {
-            let (latitude, longitude) = text.split_once(',').unwrap_or_default();
+        Some(value) if value.as_str().is_some_and(|text| text.contains(',')) => {
+            let (latitude, longitude) = value.as_str().and_then(|text| text.split_once(',')).unwrap_or_default();
             (numeric_str(latitude), numeric_str(longitude))
         }
-        Some(value @ (InputValue::Array(_) | InputValue::Object(_))) => {
+        Some(value) if value.is_array() || value.is_object() => {
             let first = |keys: [&str; 3]| keys.iter().find_map(|key| entry(value, key));
             (
                 first(["lat", "latitude", "0"]).and_then(number),
@@ -122,9 +124,8 @@ fn numeric_str(text: &str) -> Option<f64> {
 
 /// `is_numeric($half) ? (float) $half : null`.
 fn number(half: &InputValue) -> Option<f64> {
-    match half {
-        InputValue::Number(number) => number.as_f64(),
-        InputValue::String(text) => numeric_str(text),
-        _ => None,
+    if let Some(number) = half.as_number() {
+        return number.as_f64();
     }
+    half.as_str().and_then(numeric_str)
 }
